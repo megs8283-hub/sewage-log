@@ -107,7 +107,7 @@ if(error)return alert('불러오기 실패: '+error.message);
 db={};rows.forEach(r=>db[r.date]=r.data);list();
 const t=new Date();open(cur||new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10));
 $('#login').hidden=true;$('#app').hidden=false}
-const mail=()=>$('#id').value.trim()+'@sewage.example.com';
+const mail=()=>{const v=$('#id').value.trim().toLowerCase();return v.includes('@')?v:(/^\d+$/.test(v)?'it'+v:v)+'@ictr.or.kr'};
 $('#go').onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:mail(),password:$('#pw').value});if(error)return alert('사번 또는 비밀번호를 확인하세요.');$('#pw').value='';load()};
 $('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
 $('#out').onclick=async()=>{if(dirty&&!confirm('저장하지 않은 내용이 있습니다. 로그아웃할까요?'))return;await sb.auth.signOut();location.reload()};
