@@ -37,7 +37,7 @@ body.month #one{display:none}body.month #all{display:block}
 <div class="bar">
 <button id="save">저장</button><button id="print">인쇄</button><button id="month">이 달 전체 인쇄</button>
 <select id="list" aria-label="저장된 일지"></select><button id="del">삭제</button>
-<button id="out">로그아웃</button>
+<button id="wx">날씨 가져오기</button><button id="out">로그아웃</button>
 </div>
 <div class="sheet" id="one">
 <h1>오수처리시설 운영일지</h1>
@@ -73,12 +73,25 @@ let db={},dirty=false,cur='',base=null,sb=null;
 function list(){$('#list').innerHTML='<option value="">저장된 일지</option>'+Object.keys(db).sort().reverse().map(d=>`<option>${d}</option>`).join('')}
 function data(){const o={};fields().forEach(e=>o[e.dataset.k]=e.value);cells().forEach(e=>o['c'+e.dataset.c]=e.textContent);return o}
 function fill(o){fields().forEach(e=>e.value=o[e.dataset.k]??'');cells().forEach(e=>e.textContent=o['c'+e.dataset.c]??'○')}
+// 날씨: 인천 계양구 귤현동 (Open-Meteo)
+const sky=c=>c===0?'맑음':c<=2?'구름조금':c===3?'흐림':c<=48?'안개':c>=95?'뇌우':(c>=71&&c<=77)||c===85||c===86?'눈':'비';
+async function wx(force){
+const d=cur,n=new Date(),today=d===new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+if(!force&&db[d])return;
+try{const q=today?'current=temperature_2m,weather_code':`daily=weather_code,temperature_2m_mean&start_date=${d}&end_date=${d}`;
+const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=37.566&longitude=126.743&timezone=Asia%2FSeoul&'+q);
+if(!r.ok)throw 0;const j=await r.json();
+const code=today?j.current.weather_code:j.daily.weather_code[0],t=today?j.current.temperature_2m:j.daily.temperature_2m_mean[0];
+if(d!==cur||code==null||t==null)return;
+const w=$('#one [data-k="weather"]'),m=$('#one [data-k="temp"]');
+if(force){w.value=sky(code);m.value=Math.round(t);dirty=true}else{if(!w.value)w.value=sky(code);if(!m.value)m.value=Math.round(t)}
+}catch(e){if(force)alert('날씨를 가져오지 못했습니다. 직접 입력하세요.')}}
 function open(d){
 cur=d;$('#date').value=d;$('#day').textContent=['일','월','화','수','목','금','토'][new Date(d+'T00:00').getDay()]+'요일';
 const prev=db[Object.keys(db).filter(k=>k<d).sort().pop()];
 base=prev&&prev.stock!==''?+prev.stock:null;
 if(db[d])fill(db[d]);else{const o={};if(prev){o.writer=prev.writer;o.stock=prev.stock;F.forEach((f,i)=>o['p'+i]=prev['t'+i])}fill(o)}
-dirty=false}
+dirty=false;wx()}
 $('#one').addEventListener('input',e=>{
 const k=e.target.dataset.k;if(!k)return;dirty=true;const v=x=>$(`#one [data-k="${x}"]`);
 if(/^[pt]\d/.test(k)){const i=k[1],p=v('p'+i).value,t=v('t'+i).value;v('o'+i).value=p!==''&&t!==''?t-p:''}
@@ -107,6 +120,7 @@ if(error)return alert('불러오기 실패: '+error.message);
 db={};rows.forEach(r=>db[r.date]=r.data);list();
 const t=new Date();open(cur||new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10));
 $('#login').hidden=true;$('#app').hidden=false}
+$('#wx').onclick=()=>wx(true);
 const mail=()=>{const v=$('#id').value.trim().toLowerCase();return v.includes('@')?v:(/^\d+$/.test(v)?'it'+v:v)+'@ictr.or.kr'};
 $('#go').onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:mail(),password:$('#pw').value});if(error)return alert('사번 또는 비밀번호를 확인하세요.');$('#pw').value='';load()};
 $('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
