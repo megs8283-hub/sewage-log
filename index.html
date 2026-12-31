@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오수처리시설 운영일지</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#3f9ea6;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#111}
+.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px;background:#1d4d55}
+.bar button,.bar select{font:inherit;font-size:14px;padding:8px 10px;border:0;border-radius:4px;background:#fff;color:#111}
+.sheet{background:#fff;max-width:794px;margin:10px auto;padding:24px 3vw}
+h1{text-align:center;font-size:clamp(22px,5vw,32px);text-decoration:underline;text-underline-offset:6px;margin:0 0 14px}
+h2{font-size:15px;margin:12px 0 5px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;border:2px solid #222;font-size:clamp(10px,2.5vw,13px)}
+th,td{border:1px solid #444;text-align:center;padding:1px 2px;height:25px;font-weight:400}
+td.l{text-align:left;padding-left:5px}
+input,textarea{width:100%;border:0;background:transparent;font:inherit;text-align:center;color:#0a2a7a;padding:0}
+input:focus,textarea:focus,td.c:focus{outline:2px solid #1d7f8a}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:6px;flex-wrap:wrap;font-size:13px}
+.top input{border-bottom:1px solid #999}
+.sign{width:200px;margin-left:auto}
+.sign tr+tr td{height:48px}
+td.c{cursor:pointer;font-size:16px;color:#0a2a7a}
+textarea{height:100px;border:2px solid #222;text-align:left;padding:6px;resize:none}
+#all{display:none}
+@page{size:A4;margin:10mm}
+@media print{
+body{background:#fff}#login{display:none}.bar{display:none}
+.sheet{margin:0;padding:0;max-width:none}
+table{font-size:12px}h1{font-size:28px}
+input::-webkit-calendar-picker-indicator{display:none}
+body.month #one{display:none}body.month #all{display:block}
+#all .sheet{break-after:page}#all .sheet:last-child{break-after:auto}
+}
+</style></head><body>
+<div id="login" class="sheet" style="max-width:340px;text-align:center"><h2>오수처리시설 운영일지</h2><p><input id="id" placeholder="사번" style="border:1px solid #999;padding:8px;font-size:16px"></p><p><input id="pw" type="password" placeholder="비밀번호" style="border:1px solid #999;padding:8px;font-size:16px"></p><button id="go" style="font-size:16px;padding:8px 24px">로그인</button></div>
+<div id="app" hidden>
+<div class="bar">
+<button id="save">저장</button><button id="print">인쇄</button><button id="month">이 달 전체 인쇄</button>
+<select id="list" aria-label="저장된 일지"></select><button id="del">삭제</button>
+<button id="out">로그아웃</button>
+</div>
+<div class="sheet" id="one">
+<h1>오수처리시설 운영일지</h1>
+<table class="sign"><tr><td>작성자</td><td>담당자</td></tr><tr><td><input data-k="writer"></td><td><input data-k="manager"></td></tr></table>
+<div class="top"><span><input type="date" id="date" style="width:135px"> <b id="day"></b></span>
+<span>날씨( <input data-k="weather" style="width:60px"> )</span><span>온도( <input data-k="temp" style="width:40px" inputmode="decimal"> ℃)</span></div>
+<h2>1. 설계오수량 및 방류량</h2>
+<table><thead><tr><th rowspan="2">처리장명</th><th rowspan="2">설계오수량<br>(㎥/d)</th><th colspan="3">방류량</th><th rowspan="2">비고</th></tr><tr><th>전일 지침(㎥)</th><th>금일 지침(㎥)</th><th>배출량(㎥)</th></tr></thead><tbody id="flow"></tbody></table>
+<h2>2. 약품 사용량</h2>
+<table><tr><th>약품명</th><th>처리장명</th><th>사용량(kg)</th><th>잔고량(kg)</th><th>구입량(kg)</th><th>비고</th></tr>
+<tr><td rowspan="3">종균제</td><td>관리동</td><td><input data-k="u0" inputmode="decimal"></td><td rowspan="3"><input data-k="stock" inputmode="decimal"></td><td rowspan="3"><input data-k="buy" inputmode="decimal"></td><td><input data-k="m0"></td></tr>
+<tr><td>검사고</td><td><input data-k="u1" inputmode="decimal"></td><td><input data-k="m1"></td></tr>
+<tr><td>주공장</td><td><input data-k="u2" inputmode="decimal"></td><td><input data-k="m2"></td></tr></table>
+<h2>3. 단위공정별 점검</h2>
+<table><colgroup><col style="width:15%"><col style="width:55%"><col><col><col></colgroup><thead><tr><th rowspan="2">처리장명</th><th rowspan="2">점검 사항</th><th colspan="3">운전 현황</th></tr><tr><th>관리동</th><th>검사고</th><th>주공장</th></tr></thead><tbody id="chk"></tbody></table>
+<h2>4. 특기사항</h2><textarea data-k="note"></textarea>
+</div>
+<div id="all"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=s=>document.querySelector(s),KEY='sewageLog';
+const F=[['종합관리동',140],['검사고동',60],['주공장동',60]];
+const C=[['유량조정조',['유량조정조 수위 및 월류 상태 확인','스컴(scum, 수면 위에 생기는 부유물) 및 협잡물','설비 가동 상태 및 이상 소음·진동 확인']],['폭기조',['미생물 활성 상태 및 폭기 상태 확인','미생물의 냄새·색깔 확인']],['침전조',['월류수 상태 확인','내부 슬러지 퇴적 상태 확인']],['방류수조',['방류조 수위 및 방류수 수질 상태 확인','설비 가동 상태 및 이상 소음·진동 확인']],['기계장치',['제어판넬 내부장치 동작 상태 확인','블로워 이상 소음·진동 및 누기(漏氣) 확인','급기, 배기팬 이상 소음·진동']]];
+$('#flow').innerHTML=F.map((f,i)=>`<tr><td>${f[0]}</td><td>${f[1]}</td>${['p','t','o','r'].map(k=>`<td><input data-k="${k}${i}" ${k=='r'?'':'inputmode="decimal"'} ${k=='o'?'readonly':''}></td>`).join('')}</tr>`).join('');
+let n=0;
+$('#chk').innerHTML=C.map(([g,a])=>a.map((t,j)=>{const r=n++;return `<tr>${j?'':`<td rowspan="${a.length}">${g}</td>`}<td class="l">${t}</td>${[0,1,2].map(c=>`<td class="c" tabindex="0" data-c="${r}_${c}"></td>`).join('')}</tr>`}).join('')).join('');
+const fields=()=>$('#one').querySelectorAll('[data-k]'),cells=()=>$('#one').querySelectorAll('[data-c]');
+// ▼ Supabase 프로젝트 값 두 개만 바꾸세요
+const SB_URL='https://cjxcvvzwnzzoyajvbyvg.supabase.co';
+const SB_KEY='sb_publishable_k34IF85x4byB4Phyoad1fw_nPIa337t';
+let db={},dirty=false,cur='',base=null,sb=null;
+function list(){$('#list').innerHTML='<option value="">저장된 일지</option>'+Object.keys(db).sort().reverse().map(d=>`<option>${d}</option>`).join('')}
+function data(){const o={};fields().forEach(e=>o[e.dataset.k]=e.value);cells().forEach(e=>o['c'+e.dataset.c]=e.textContent);return o}
+function fill(o){fields().forEach(e=>e.value=o[e.dataset.k]??'');cells().forEach(e=>e.textContent=o['c'+e.dataset.c]??'○')}
+function open(d){
+cur=d;$('#date').value=d;$('#day').textContent=['일','월','화','수','목','금','토'][new Date(d+'T00:00').getDay()]+'요일';
+const prev=db[Object.keys(db).filter(k=>k<d).sort().pop()];
+base=prev&&prev.stock!==''?+prev.stock:null;
+if(db[d])fill(db[d]);else{const o={};if(prev){o.writer=prev.writer;o.stock=prev.stock;F.forEach((f,i)=>o['p'+i]=prev['t'+i])}fill(o)}
+dirty=false}
+$('#one').addEventListener('input',e=>{
+const k=e.target.dataset.k;if(!k)return;dirty=true;const v=x=>$(`#one [data-k="${x}"]`);
+if(/^[pt]\d/.test(k)){const i=k[1],p=v('p'+i).value,t=v('t'+i).value;v('o'+i).value=p!==''&&t!==''?t-p:''}
+if(/^(u\d|buy)$/.test(k)&&base!==null)v('stock').value=+(base-v('u0').value-v('u1').value-v('u2').value+ +v('buy').value).toFixed(2)});
+function toggle(e){const c=e.target.closest('[data-c]');if(!c)return;const s=['○','△','×',''];c.textContent=s[(s.indexOf(c.textContent)+1)%4];dirty=true}
+$('#chk').onclick=toggle;$('#chk').onkeydown=e=>{if(e.key==' '||e.key=='Enter'){e.preventDefault();toggle(e)}};
+function go(d){if(!d)return;if(dirty&&!confirm('저장하지 않은 내용이 있습니다. 이동할까요?')){$('#date').value=cur;return}open(d)}
+$('#date').onchange=e=>go(e.target.value);
+$('#list').onchange=e=>{go(e.target.value);e.target.value=''};
+$('#save').onclick=async()=>{
+if([0,1,2].some(i=>+$(`[data-k="o${i}"]`).value<0)&&!confirm('배출량이 음수입니다. 그래도 저장할까요?'))return;
+const d=cur,o=data();const {error}=await sb.from('sewage_logs').upsert({date:d,data:o});
+if(error)return alert('저장 실패: '+error.message);db[d]=o;if(cur===d)dirty=false;list();alert(d+' 일지를 저장했습니다.')};
+$('#del').onclick=async()=>{const d=cur;if(!db[d]||!confirm(d+' 일지를 삭제할까요?'))return;
+const {error}=await sb.from('sewage_logs').delete().eq('date',d);if(error)return alert('삭제 실패: '+error.message);delete db[d];list();open(d)};
+$('#print').onclick=()=>{document.body.className='';print()};
+$('#month').onclick=()=>{
+const ds=Object.keys(db).filter(d=>d.startsWith(cur.slice(0,7))).sort();if(!ds.length)return alert('이 달에 저장한 일지가 없습니다.');
+if(dirty&&!confirm('저장하지 않은 내용은 빠집니다. 계속할까요?'))return;
+const keep=cur,now=data(),was=dirty;$('#all').innerHTML='';
+ds.forEach(d=>{open(d);const c=$('#one').cloneNode(true);const src=$('#one').querySelectorAll('input,textarea');c.querySelectorAll('input,textarea').forEach((e,i)=>e.value=src[i].value);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));$('#all').append(c)});
+open(keep);fill(now);dirty=was;document.body.className='month';print()};
+async function load(){
+const {data:rows,error}=await sb.from('sewage_logs').select('date,data').order('date',{ascending:false}).limit(1000);
+if(error)return alert('불러오기 실패: '+error.message);
+db={};rows.forEach(r=>db[r.date]=r.data);list();
+const t=new Date();open(cur||new Date(t-t.getTimezoneOffset()*6e4).toISOString().slice(0,10));
+$('#login').hidden=true;$('#app').hidden=false}
+const mail=()=>$('#id').value.trim()+'@sewage.example.com';
+$('#go').onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:mail(),password:$('#pw').value});if(error)return alert('사번 또는 비밀번호를 확인하세요.');$('#pw').value='';load()};
+$('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+$('#out').onclick=async()=>{if(dirty&&!confirm('저장하지 않은 내용이 있습니다. 로그아웃할까요?'))return;await sb.auth.signOut();location.reload()};
+window.onbeforeunload=e=>{if(dirty)e.preventDefault()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!dirty&&!$('#app').hidden)load()});
+try{sb=supabase.createClient(SB_URL,SB_KEY);sb.auth.getSession().then(r=>{if(r.data.session)load()})}catch(e){alert('Supabase 주소와 키를 먼저 입력하세요.')}
+</script></body></html>
